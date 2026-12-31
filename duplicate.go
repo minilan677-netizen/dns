@@ -1,5 +1,7 @@
 package dns
 
+import "strings"
+
 //go:generate go run duplicate_generate.go
 
 // IsDuplicate checks of r1 and r2 are duplicates of each other, excluding the TTL.
@@ -34,4 +36,39 @@ func (r1 *RR_Header) isDuplicate(_r2 RR) bool {
 }
 
 // isDuplicateName checks if the domain names s1 and s2 are equal.
-func isDuplicateName(s1, s2 string) bool { return equal(s1, s2) }
+func isDuplicateName(s1, s2 string) bool {
+	if equal(s1, s2) {
+		return true
+	}
+	if strings.IndexByte(s1, '\\') < 0 && strings.IndexByte(s2, '\\') < 0 {
+		return false
+	}
+
+	// Different presentation formats can encode the same domain name.
+	var buf1, buf2 [256]byte
+	b1, b2 := buf1[:], buf2[:]
+	if len(s1)+2 > len(b1) {
+		b1 = make([]byte, len(s1)+2)
+	}
+	if len(s2)+2 > len(b2) {
+		b2 = make([]byte, len(s2)+2)
+	}
+	n1, err1 := PackDomainName(s1, b1, 0, nil, false)
+	n2, err2 := PackDomainName(s2, b2, 0, nil, false)
+	if err1 != nil || err2 != nil || n1 != n2 {
+		return false
+	}
+	for i := 0; i < n1; i++ {
+		c1, c2 := b1[i], b2[i]
+		if c1 >= 'A' && c1 <= 'Z' {
+			c1 += 'a' - 'A'
+		}
+		if c2 >= 'A' && c2 <= 'Z' {
+			c2 += 'a' - 'A'
+		}
+		if c1 != c2 {
+			return false
+		}
+	}
+	return true
+}
